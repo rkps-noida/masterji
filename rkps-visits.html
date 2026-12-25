@@ -1,3 +1,17 @@
+<script>
+// Page load hote hi same folder ki Timeline.json ko read karega
+window.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const res = await fetch('./Timeline.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    lastJson = await res.json();
+    renderFiltered();
+  } catch (err) {
+    document.getElementById('summary').textContent =
+      `Timeline.json auto-load nahi hua (${err.message}). Neeche se file manually choose karein.`;
+  }
+});
+</script>
 <!doctype html>
 <html lang="en">
 <head>
