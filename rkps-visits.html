@@ -23,7 +23,7 @@
   <h1>Ram Kaur Public School — Visits</h1>
   <div class="controls">
     <input id="fileInput" type="file" accept=".json,application/json" />
-    <input id="placeFilter" type="text" value="Ram Kaur Public School" />
+    <input id="placeFilter" type="text" value="Ram Kaur Public School" placeholder="Leave blank to see all visits" />
     <input id="startDate" type="date" value="2026-12-01" />
     <input id="endDate" type="date" value="2026-12-25" />
     <button id="runBtn" type="button">Filter Visits</button>
@@ -31,11 +31,11 @@
   <div class="summary" id="summary">Select your exported Timeline.json file to count visits.</div>
   <table>
     <thead>
-      <tr><th>Date</th><th>Place Matched</th><th>Start</th><th>End</th><th>Duration</th></tr>
+      <tr><th>Date</th><th>Place / ID</th><th>Start</th><th>End</th><th>Duration</th></tr>
     </thead>
     <tbody id="rows"></tbody>
   </table>
-  <p class="muted">Note: Matching depends on the place names present inside your exported JSON. If a visit was saved only as coordinates or a Place ID, it will not match text search.</p>
+  <p class="muted" id="debug">Parsed total visits in file: 0</p>
 </div>
 <script>
 let lastJson = null;
@@ -44,6 +44,25 @@ function fmtDuration(mins) {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   return `${h}h ${m}m`;
+}
+
+function extractPlaceLabel(node) {
+  const candidates = [
+    node.visit?.topCandidate?.placeLocation?.name,
+    node.visit?.topCandidate?.placeLocation?.address,
+    node.visit?.topCandidate?.placeId,
+    node.placeLocation?.name,
+    node.placeLocation?.address,
+    node.placeName,
+    node.name,
+    node.placeId
+  ];
+  for (const c of candidates) {
+    if (typeof c === 'string' && c.trim()) return c.trim();
+  }
+  const latLng = node.visit?.topCandidate?.placeLocation?.latLng || node.placeLocation?.latLng;
+  if (latLng) return String(latLng);
+  return '';
 }
 
 function collectVisits(node, out = []) {
@@ -55,19 +74,15 @@ function collectVisits(node, out = []) {
 
   const startRaw = node.startTime || node.duration?.startTimestamp || node.startTimestamp;
   const endRaw = node.endTime || node.duration?.endTimestamp || node.endTimestamp;
-  const placeName =
-    node.visit?.topCandidate?.placeLocation?.name ||
-    node.placeLocation?.name ||
-    node.placeName ||
-    node.name ||
-    '';
+  const hasVisitBlock = Boolean(node.visit || node.placeLocation || node.placeName);
+  const place = extractPlaceLabel(node);
 
-  if (startRaw && endRaw && placeName) {
+  if (startRaw && endRaw && (hasVisitBlock || place)) {
     const start = new Date(startRaw);
     const end = new Date(endRaw);
     if (!Number.isNaN(start) && !Number.isNaN(end) && end > start) {
       out.push({
-        place: String(placeName),
+        place: place || '(Unnamed visit)',
         start,
         end,
         mins: Math.round((end - start) / 60000)
@@ -90,11 +105,14 @@ function toLocalDateKey(d) {
 
 function renderFiltered() {
   if (!lastJson) return;
+  const allVisits = collectVisits(lastJson);
+  document.getElementById('debug').textContent = `Parsed total visits in file: ${allVisits.length}`;
+
   const query = document.getElementById('placeFilter').value.trim().toLowerCase();
   const startKey = document.getElementById('startDate').value;
   const endKey = document.getElementById('endDate').value;
 
-  const visits = collectVisits(lastJson).filter((v) => {
+  const visits = allVisits.filter((v) => {
     const dayKey = toLocalDateKey(v.start);
     const matchesPlace = !query || v.place.toLowerCase().includes(query);
     const matchesStart = !startKey || dayKey >= startKey;
@@ -120,7 +138,7 @@ function renderFiltered() {
   }
 
   document.getElementById('summary').textContent =
-    `Total visits: ${visits.length} | Total time: ${fmtDuration(totalMins)} (${startKey} to ${endKey})`;
+    `Total visits: ${visits.length} | Total time: ${fmtDuration(totalMins)} (${startKey || 'start'} to ${endKey || 'end'})`;
 }
 
 document.getElementById('fileInput').addEventListener('change', async (e) => {
