@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Ram Kaur Public School — Visit Tracker</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #0f172a; color: #f8fafc; }
+  .card { max-width: 820px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; }
+  h1 { margin: 0 0 12px; font-size: 20px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  input, button { padding: 9px 12px; border-radius: 8px; border: 1px solid #475569; font-size: 14px; }
+  input { background: #0f172a; color: #f8fafc; }
+  button { background: #38bdf8; color: #0f172a; font-weight: 600; border: none; cursor: pointer; }
+  .summary { padding: 12px; border-radius: 8px; background: #0f172a; border: 1px solid #334155; margin-bottom: 14px; font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #334155; }
+  .muted { color: #94a3b8; font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Ram Kaur Public School — Visits</h1>
+  <div class="controls">
+    <input id="fileInput" type="file" accept=".json,application/json" />
+    <input id="placeFilter" type="text" value="Ram Kaur Public School" />
+    <input id="startDate" type="date" value="2026-12-01" />
+    <input id="endDate" type="date" value="2026-12-25" />
+    <button id="runBtn" type="button">Filter Visits</button>
+  </div>
+  <div class="summary" id="summary">Select your exported Timeline.json file to count visits.</div>
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Place Matched</th><th>Start</th><th>End</th><th>Duration</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="muted">Note: Matching depends on the place names present inside your exported JSON. If a visit was saved only as coordinates or a Place ID, it will not match text search.</p>
+</div>
+<script>
+let lastJson = null;
+
+function fmtDuration(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h}h ${m}m`;
+}
+
+function collectVisits(node, out = []) {
+  if (!node || typeof node !== 'object') return out;
+  if (Array.isArray(node)) {
+    for (const item of node) collectVisits(item, out);
+    return out;
+  }
+
+  const startRaw = node.startTime || node.duration?.startTimestamp || node.startTimestamp;
+  const endRaw = node.endTime || node.duration?.endTimestamp || node.endTimestamp;
+  const placeName =
+    node.visit?.topCandidate?.placeLocation?.name ||
+    node.placeLocation?.name ||
+    node.placeName ||
+    node.name ||
+    '';
+
+  if (startRaw && endRaw && placeName) {
+    const start = new Date(startRaw);
+    const end = new Date(endRaw);
+    if (!Number.isNaN(start) && !Number.isNaN(end) && end > start) {
+      out.push({
+        place: String(placeName),
+        start,
+        end,
+        mins: Math.round((end - start) / 60000)
+      });
+    }
+  }
+
+  for (const val of Object.values(node)) {
+    if (val && typeof val === 'object') collectVisits(val, out);
+  }
+  return out;
+}
+
+function toLocalDateKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function renderFiltered() {
+  if (!lastJson) return;
+  const query = document.getElementById('placeFilter').value.trim().toLowerCase();
+  const startKey = document.getElementById('startDate').value;
+  const endKey = document.getElementById('endDate').value;
+
+  const visits = collectVisits(lastJson).filter((v) => {
+    const dayKey = toLocalDateKey(v.start);
+    const matchesPlace = !query || v.place.toLowerCase().includes(query);
+    const matchesStart = !startKey || dayKey >= startKey;
+    const matchesEnd = !endKey || dayKey <= endKey;
+    return matchesPlace && matchesStart && matchesEnd;
+  });
+
+  visits.sort((a, b) => a.start - b.start);
+
+  const tbody = document.getElementById('rows');
+  tbody.innerHTML = '';
+  let totalMins = 0;
+
+  for (const v of visits) {
+    totalMins += v.mins;
+    tbody.innerHTML += `<tr>
+      <td>${toLocalDateKey(v.start)}</td>
+      <td>${v.place}</td>
+      <td>${v.start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+      <td>${v.end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+      <td>${fmtDuration(v.mins)}</td>
+    </tr>`;
+  }
+
+  document.getElementById('summary').textContent =
+    `Total visits: ${visits.length} | Total time: ${fmtDuration(totalMins)} (${startKey} to ${endKey})`;
+}
+
+document.getElementById('fileInput').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    lastJson = JSON.parse(await file.text());
+    renderFiltered();
+  } catch (err) {
+    document.getElementById('summary').textContent = `Could not read JSON: ${err.message}`;
+  }
+});
+
+document.getElementById('runBtn').addEventListener('click', renderFiltered);
+</script>
+</body>
+</html>
