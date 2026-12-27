@@ -1,0 +1,12 @@
+[
+  {
+    "timestamp": "2026-12-28T02:52:00+05:30",
+    "error": "Pre-filled placeFilter in rkps-visits.html",
+    "fix": "Keep placeFilter blank by default"
+  },
+  {
+    "timestamp": "2026-12-28T03:10:00+05:30",
+    "error": "Changed date range away from Dec 1 to Dec 25",
+    "fix": "Keep default startDate 2026-12-01 and endDate 2026-12-25"
+  }
+]
