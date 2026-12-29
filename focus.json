@@ -1,0 +1,13 @@
+{
+  "updated": "2026-12-29",
+  "active": ["1", "2"],
+  "files": [
+    { "id": "1", "file": "gemini-mistakes.json" },
+    { "id": "2", "file": "records.json" },
+    { "id": "3", "file": "rkps-visits.html" },
+    { "id": "4", "file": "daily-log.html" },
+    { "id": "5", "file": "copy-check.html" },
+    { "id": "6", "file": "copy-records.html" },
+    { "id": "7", "file": "mistakes-log.html" }
+  ]
+}
