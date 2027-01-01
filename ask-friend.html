@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Dost Se Pucho — 2 Active Files</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #0f172a; color: #f8fafc; }
+  .wrap { max-width: 780px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 20px; }
+  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 14px; }
+  .list { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 10px; margin-bottom: 14px; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 9px 6px; border-bottom: 1px solid #334155; cursor: pointer; }
+  .item:last-child { border-bottom: none; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  button { padding: 10px 14px; border-radius: 8px; border: none; background: #38bdf8; color: #0f172a; font-weight: 700; cursor: pointer; }
+  button.sec { background: #334155; color: #f8fafc; }
+  textarea { width: 100%; min-height: 150px; background: #020617; color: #e2e8f0; border: 1px solid #334155; border-radius: 10px; padding: 12px; font-family: ui-monospace, monospace; font-size: 13px; box-sizing: border-box; }
+  .msg { font-size: 13px; color: #7dd3fc; min-height: 18px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kaunsi 2 File IDs Active Rakhein?</h1>
+  <div class="sub">Dost: sirf 2 IDs tick karo, phir JSON ya WhatsApp message copy karke bhej do.</div>
+
+  <div class="list" id="fileList">Loading ./focus.json ...</div>
+
+  <div class="btns">
+    <button type="button" id="copyJsonBtn">Copy focus.json</button>
+    <button type="button" class="sec" id="copyWaBtn">Copy WhatsApp Reply</button>
+  </div>
+  <div class="msg" id="statusMsg"></div>
+  <textarea id="outBox" readonly></textarea>
+</div>
+<script>
+let focusData = null;
+let selected = [];
+
+function setStatus(text) {
+  document.getElementById('statusMsg').textContent = text;
+}
+
+function buildUpdatedJson() {
+  const today = new Date().toISOString().slice(0, 10);
+  const next = Object.assign({}, focusData, {
+    updated: today,
+    active: selected.slice(0, 2)
+  });
+  return JSON.stringify(next, null, 2);
+}
+
+function refreshOutput() {
+  const box = document.getElementById('outBox');
+  if (selected.length !== 2) {
+    box.value = `Abhi ${selected.length}/2 IDs select hain. Kripya exactly 2 file IDs chunein.`;
+    return;
+  }
+  box.value = buildUpdatedJson();
+}
+
+function renderList() {
+  const files = (focusData && focusData.files) || [];
+  const wrap = document.getElementById('fileList');
+  wrap.innerHTML = files.map(f => {
+    const id = String(f.id);
+    const checked = selected.includes(id) ? 'checked' : '';
+    return `
+      <label class="item">
+        <input type="checkbox" value="${id}" ${checked} />
+        <span><strong>${id}.</strong> ${f.file}</span>
+      </label>
+    `;
+  }).join('');
+
+  wrap.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const id = cb.value;
+      if (cb.checked) {
+        if (selected.length >= 2) {
+          cb.checked = false;
+          setStatus('Ek waqt mein sirf 2 IDs hi select ho sakti hain.');
+          return;
+        }
+        selected.push(id);
+      } else {
+        selected = selected.filter(x => x !== id);
+      }
+      setStatus('');
+      refreshOutput();
+    });
+  });
+}
+
+async function copyText(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatus(`${label} copy ho gaya.`);
+  } catch (_) {
+    const box = document.getElementById('outBox');
+    box.value = text;
+    box.select();
+    setStatus('Clipboard block hai — box se manually copy karein.');
+  }
+}
+
+document.getElementById('copyJsonBtn').addEventListener('click', () => {
+  if (selected.length !== 2) return setStatus('Pehle 2 IDs chunein.');
+  copyText(buildUpdatedJson(), 'Updated focus.json');
+});
+
+document.getElementById('copyWaBtn').addEventListener('click', () => {
+  if (selected.length !== 2) return setStatus('Pehle 2 IDs chunein.');
+  const map = new Map(((focusData && focusData.files) || []).map(f => [String(f.id), f.file]));
+  const names = selected.map(id => `${id}. ${map.get(id) || ''}`).join(' & ');
+  copyText(`Aaj ke 2 active IDs: ${selected.join(', ')} (${names})`, 'WhatsApp reply');
+});
+
+(async function init() {
+  try {
+    const res = await fetch('./focus.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    focusData = await res.json();
+    selected = (focusData.active || []).slice(0, 2).map(String);
+    renderList();
+    refreshOutput();
+  } catch (e) {
+    document.getElementById('fileList').textContent = 'focus.json load nahi hui: ' + e.message;
+  }
+})();
+</script>
+</body>
+</html>
